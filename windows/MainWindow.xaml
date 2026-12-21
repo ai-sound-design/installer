@@ -117,6 +117,7 @@
                                 </StackPanel>
                                 <TextBlock Style="{StaticResource Detail}" Text="The newest release from GitHub, for Pro Tools. Windows asks for permission to install it. About 200 MB."/>
                                 <TextBlock x:Name="PluginNews" Style="{StaticResource Detail}" Foreground="{StaticResource Accent}" Visibility="Collapsed"/>
+                                <TextBlock x:Name="PluginUnavailable" Style="{StaticResource Detail}" Visibility="Collapsed" Text="Not available on this PC: it has an ARM processor, and Avid does not support Pro Tools on Windows on ARM. The backend services and the web UI work here; a plugin on another computer can use them (set in its Settings)."/>
                                 <TextBlock x:Name="PluginWarning" Style="{StaticResource Detail}" Foreground="DarkOrange" Visibility="Collapsed" Text="Needs the backend services, which are neither installed nor chosen. Tick them as well, unless the plugin is to use a backend on another computer (set in its Settings)."/>
                             </StackPanel>
                         </DockPanel>

@@ -94,6 +94,12 @@ namespace AiSoundDesign.Installer
             BackendCheck.IsEnabled = !model.BackendRequired;
             WebuiCheck.IsChecked = model.IsOn(Part.Webui);
             PluginCheck.IsChecked = model.IsOn(Part.Plugin);
+            // Windows on ARM: no Pro Tools, so no plugin; the card stays, greyed, with the reason
+            var pluginAvailable = Model.Available(Part.Plugin);
+            PluginCheck.IsEnabled = pluginAvailable;
+            PluginCard.Opacity = pluginAvailable ? 1.0 : 0.55;
+            PluginCard.Cursor = pluginAvailable ? null : Cursors.Arrow;
+            PluginUnavailable.Visibility = pluginAvailable ? Visibility.Collapsed : Visibility.Visible;
             DatabaseCheck.IsChecked = model.IsOn(Part.Database);
             AudioCheck.IsChecked = model.Audio;
             AudioCheck.IsEnabled = model.Chosen.Contains(Part.Database);
@@ -115,11 +121,16 @@ namespace AiSoundDesign.Installer
             BackendModeDocker.IsChecked = model.BackendMode == "docker";
             BackendModeLocal.IsChecked = model.BackendMode == "local";
             BackendModeDocker.IsEnabled = docker && !model.BackendInstalled;
-            BackendModeLocal.IsEnabled = !model.BackendInstalled;
+            BackendModeLocal.IsEnabled = !model.BackendInstalled && !Paths.IsArm64;
             BackendModeDockerText.Text = docker ? "In Docker Desktop: the services as containers, as on a Linux server."
                 : "In Docker Desktop (not installed on this PC: docs.docker.com/desktop/setup/install/windows-install).";
-            BackendModeNote.Visibility = model.BackendInstalled ? Visibility.Visible : Visibility.Collapsed;
-            BackendModeNote.Text = model.BackendInstalled ? (model.InstalledBackendMode == "local" ? "Installed on this PC directly; an update keeps it so." : "Installed in Docker Desktop; an update keeps it so.") : "";
+            // Windows on ARM: PyTorch has CUDA for Linux on ARM (inside Docker Desktop), not for Windows on ARM
+            var armNote = Paths.IsArm64 && !model.BackendInstalled
+                ? (docker ? "This PC has an ARM processor: the services run in Docker Desktop, whose Linux uses the GPU. On Windows directly PyTorch has no GPU support for ARM yet."
+                          : "This PC has an ARM processor: the services need Docker Desktop here (on Windows directly PyTorch has no GPU support for ARM yet). Install Docker Desktop, start it once, then open the installer again.")
+                : null;
+            BackendModeNote.Visibility = model.BackendInstalled || armNote != null ? Visibility.Visible : Visibility.Collapsed;
+            BackendModeNote.Text = armNote ?? (model.BackendInstalled ? (model.InstalledBackendMode == "local" ? "Installed on this PC directly; an update keeps it so." : "Installed in Docker Desktop; an update keeps it so.") : "");
             OllamaPanel.Visibility = model.BackendMode == "docker" ? Visibility.Visible : Visibility.Collapsed;
             OllamaDocker.IsChecked = model.Ollama == "docker";
             OllamaHost.IsChecked = model.Ollama == "host";
@@ -129,7 +140,7 @@ namespace AiSoundDesign.Installer
             WebuiModeDocker.IsChecked = model.WebuiMode == "docker";
             WebuiModeLocal.IsChecked = model.WebuiMode == "local";
             WebuiModeDocker.IsEnabled = docker && !model.WebuiInstalled && model.BackendMode == "docker";
-            WebuiModeLocal.IsEnabled = !model.WebuiInstalled;
+            WebuiModeLocal.IsEnabled = !model.WebuiInstalled && !Paths.IsArm64;
             WebuiModeNote.Visibility = model.WebuiInstalled || model.BackendMode == "local" ? Visibility.Visible : Visibility.Collapsed;
             WebuiModeNote.Text = model.WebuiInstalled ? (model.InstalledWebuiMode == "local" ? "Installed on this PC directly; an update keeps it so." : "Installed as a container; an update keeps it so.")
                 : "With the services on this PC directly, the web UI is served the same way (set up by their installer).";
@@ -150,9 +161,11 @@ namespace AiSoundDesign.Installer
             OwnPath.Foreground = model.OwnSounds.Length > 0 ? Brushes.Black : (Brush)FindResource("Secondary");
             OwnDefault.Visibility = model.OwnSounds.Length > 0 ? Visibility.Visible : Visibility.Hidden;
 
-            Footer.Text = model.Checking > 0 ? "Looking for updates on GitHub…" : $"Installer {Text.InstallerVersion} · Windows 10 or 11, 64-bit, NVIDIA GPU";
+            Footer.Text = model.Checking > 0 ? "Looking for updates on GitHub…" : $"Installer {Text.InstallerVersion} · Windows 10 or 11, 64-bit (x64 or ARM), NVIDIA GPU";
             ActionButton.Content = model.ActionTitle;
-            ActionButton.IsEnabled = model.Parts.Count > 0 && !model.SelfUpdating && File.Exists(Paths.Script);
+            // On ARM without Docker Desktop the services have nowhere to run
+            var armWithoutDocker = Paths.IsArm64 && !docker && !model.BackendInstalled && model.IsOn(Part.Backend);
+            ActionButton.IsEnabled = model.Parts.Count > 0 && !model.SelfUpdating && File.Exists(Paths.Script) && !armWithoutDocker;
         }
 
         string SubtitleText()
