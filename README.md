@@ -1,7 +1,8 @@
 # AI Sound Design Installer
 
 One app that installs and updates AI Sound Design: on a Mac with Apple Silicon (M1 or
-later, macOS 14 or newer) and on a Windows PC (Windows 10 or 11, 64-bit, an NVIDIA GPU).
+later, macOS 14 or newer) and on a Windows PC (Windows 10 or 11, 64-bit x64 or ARM, an
+NVIDIA GPU).
 Its window offers, each with a checkbox:
 
 | Part | From | What the installer does |
@@ -53,6 +54,13 @@ The backend in Docker Desktop needs [Docker Desktop](https://docs.docker.com/des
 installed and started once; on the PC directly it needs nothing installed beforehand (the
 installer fetches Python, PostgreSQL, ffmpeg, Ollama and Node.js). Either way the NVIDIA
 driver must be current.
+
+**Windows on ARM** (for example an NVIDIA RTX Spark / N1X): the same installer runs there.
+PyTorch has no CUDA build for Windows on ARM, so the backend, the web UI and the Ollama for
+the spotting run in Docker Desktop only (its Linux containers on ARM reach the GPU); the
+choice *on this PC directly* is greyed out. The Pro Tools plugin is greyed out too: Avid
+does not support Pro Tools on Windows on ARM. A plugin on another computer can use the
+services on this one (set in its Settings).
 
 Afterwards `%UserProfile%\AI Sound Design` holds the installation and a copy of the
 installer for later updates; the Start menu folder **AI Sound Design** has the installer, the

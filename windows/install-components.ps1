@@ -123,7 +123,15 @@ function Record($folder, $values) {
     [IO.File]::WriteAllLines((Join-Path $dir "installed-from"), $lines)
 }
 function Docker-Installed {
-    return [bool](Get-Command docker -ErrorAction SilentlyContinue) -or (Test-Path (Join-Path $env:ProgramFiles "Docker\Docker\Docker Desktop.exe"))
+    # Installed for all users, or (the per-user installation) under the account's programs
+    return [bool](Get-Command docker -ErrorAction SilentlyContinue) -or (Test-Path (Join-Path $env:ProgramFiles "Docker\Docker\Docker Desktop.exe")) -or
+        (Test-Path (Join-Path $env:LocalAppData "Programs\DockerDesktop\Docker Desktop.exe"))
+}
+# Windows on ARM, from the registry: this script may run under x64 emulation, where
+# PROCESSOR_ARCHITECTURE says AMD64. There Pro Tools does not run, and PyTorch has CUDA
+# only for the Linux inside Docker Desktop, not for Windows itself.
+function Is-Arm64 {
+    try { return (Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment").PROCESSOR_ARCHITECTURE -eq "ARM64" } catch { return $false }
 }
 function Installed-Backend { return (Test-Path -LiteralPath (Join-Path $Services ".env")) -and (Test-Path -LiteralPath (Join-Path $Services "docker-compose.yml")) }
 function Installed-Mode($folder) {
@@ -186,6 +194,11 @@ if (-not (Docker-Installed) -and -not (Env-Or "AISD_BACKEND_MODE" "")) { $Backen
 $WebuiMode = Env-Or "AISD_WEBUI_MODE" $BackendMode
 $Ollama = Env-Or "AISD_OLLAMA" "docker"
 if ($BackendMode -eq "local") { $Ollama = "host" }
+if (Is-Arm64) {
+    if ($BackendMode -eq "local" -or $WebuiMode -eq "local") { Ok "Windows on ARM: the services and the web UI run in Docker Desktop (PyTorch has no GPU support for Windows on ARM)" }
+    $BackendMode = "docker"; $WebuiMode = "docker"
+    if (-not $env:AISD_OLLAMA) { $Ollama = "docker" }
+}
 if ((Want "audio") -and -not (Want "database")) { $Components += "database" }
 # The web UI needs the services (their network, or their installer); the database needs them there
 if (-not (Want "backend") -and ((Want "webui") -or (Want "database")) -and -not (Installed-Backend)) { $Components += "backend" }
@@ -299,7 +312,11 @@ if ((Want "webui") -and ($WebuiMode -eq "local") -and -not (Want "backend")) {
 
 # ── Pro Tools plugin ────────────────────────────────────────────────────────
 
-if (Want "plugin") {
+if ((Want "plugin") -and (Is-Arm64)) {
+    # The app does not offer it here; from the command line it is skipped, not failed
+    Step "Pro Tools plugin: not available on Windows on ARM (Avid does not support Pro Tools there)"
+    At "step plugin skipped"
+} elseif (Want "plugin") {
     At "step plugin running"
     Step "Pro Tools plugin: the newest release of $PluginRepo"
     $release = GitHub-Json "$PluginRepo/releases/latest"

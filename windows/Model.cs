@@ -60,7 +60,26 @@ namespace AiSoundDesign.Installer
         public static string InstalledExe => Path.Combine(InstalledDir, Path.GetFileName(Exe));
         public static readonly string PluginDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonProgramFiles), @"Avid\Audio\Plug-Ins\AI Sound Design.aaxplugin");
         public const string PluginKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{7C1E2B54-6D3A-4F0E-9B7B-AAX0A15D0001}_is1";
-        public static readonly string DockerDesktop = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Docker\Docker\Docker Desktop.exe");
+        // Installed for all users, or (the per-user installation) under the account's programs
+        public static readonly string DockerDesktop = new[] {
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Docker\Docker\Docker Desktop.exe"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Programs\DockerDesktop\Docker Desktop.exe") }
+            .FirstOrDefault(File.Exists) ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Docker\Docker\Docker Desktop.exe");
+        // Windows on ARM (Snapdragon, NVIDIA RTX Spark N1X): Pro Tools does not run there, and
+        // PyTorch has no CUDA build for it, so the services run in Docker Desktop only, whose
+        // Linux has one. The machine's own architecture, from the registry: this process may
+        // run under x64 emulation, where PROCESSOR_ARCHITECTURE says AMD64.
+        public static readonly bool IsArm64 = NativeArchitecture() == "ARM64";
+        static string NativeArchitecture()
+        {
+            try
+            {
+                using (var key = Microsoft.Win32.RegistryKey.OpenBaseKey(Microsoft.Win32.RegistryHive.LocalMachine, Microsoft.Win32.RegistryView.Registry64)
+                    .OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"))
+                    return ((key?.GetValue("PROCESSOR_ARCHITECTURE") as string) ?? "").ToUpperInvariant();
+            }
+            catch (Exception) { return ""; }
+        }
         public static readonly string OllamaExe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Programs\Ollama\ollama.exe");
         public static string StartMenu => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), @"Microsoft\Windows\Start Menu\Programs\AI Sound Design");
 
@@ -303,8 +322,9 @@ namespace AiSoundDesign.Installer
             }
             else
             {
-                BackendMode = Paths.DockerInstalled ? "docker" : "local";
-                Ollama = Paths.OllamaInstalled ? "host" : "docker";
+                BackendMode = Paths.DockerInstalled || Paths.IsArm64 ? "docker" : "local";
+                // On ARM the stack's own Ollama: the Linux in Docker Desktop has CUDA for ARM
+                Ollama = Paths.OllamaInstalled && !Paths.IsArm64 ? "host" : "docker";
             }
             WebuiMode = WebuiInstalled ? InstalledWebuiMode : BackendMode;
             if (BackendMode == "local") Ollama = "host";
@@ -448,6 +468,7 @@ namespace AiSoundDesign.Installer
                 picked.Add(Part.Database);
                 Audio = remembered.Contains("audio");
             }
+            if (!Available(Part.Plugin)) picked.Remove(Part.Plugin);
             Chosen = picked;
         }
 
@@ -456,8 +477,12 @@ namespace AiSoundDesign.Installer
 
         public bool IsOn(Part part) => Chosen.Contains(part) || (part == Part.Backend && BackendRequired);
 
+        /// The plugin needs Pro Tools, which Avid does not offer for Windows on ARM
+        public static bool Available(Part part) => !(part == Part.Plugin && Paths.IsArm64);
+
         public void Set(Part part, bool on)
         {
+            if (on && !Available(part)) return;
             touched = true;
             if (on) Chosen.Add(part); else Chosen.Remove(part);
             if (part == Part.Database && !on) Audio = false;
